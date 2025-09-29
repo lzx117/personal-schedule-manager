@@ -3,8 +3,8 @@ import os
 
 # 应用配置
 APP_NAME = "现代日程管理器"
-APP_VERSION = "1.0.0"
-WINDOW_SIZE = "1200x800"
+APP_VERSION = "1.0.1"
+WINDOW_SIZE = "1600x900"
 
 # 数据文件
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".schedule_manager")

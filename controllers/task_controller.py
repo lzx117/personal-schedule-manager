@@ -38,18 +38,37 @@ class TaskController:
         """获取指定日期的任务"""
         return [task for task in self.tasks if task.date == date_str]
     
-    def get_tasks_by_hour(self, date, hour):
-        """获取指定日期和小时的任务"""
-        date_str = date.strftime("%Y-%m-%d")
-        tasks_for_hour = []
+    def get_tasks_in_time_range(self, date, start_hour, end_hour):
+        """获取指定时间范围内的任务"""
+        date_str = date.strftime("%Y-%m-%d") if hasattr(date, 'strftime') else date
+        tasks_in_range = []
         
         for task in self.tasks:
             if task.date == date_str:
-                task_hour = int(task.time.split(':')[0])
-                if task_hour == hour:
-                    tasks_for_hour.append(task)
+                try:
+                    task_start_hour = int(task.start_time.split(':')[0])
+                    task_start_minute = int(task.start_time.split(':')[1])
+                    task_start_decimal = task_start_hour + task_start_minute / 60
+                    
+                    if task.end_time:
+                        task_end_hour = int(task.end_time.split(':')[0])
+                        task_end_minute = int(task.end_time.split(':')[1])
+                        task_end_decimal = task_end_hour + task_end_minute / 60
+                    else:
+                        task_end_decimal = task_start_decimal + 1
+                    
+                    # 检查任务时间段是否与查询范围重叠
+                    if (task_start_decimal < end_hour and task_end_decimal > start_hour):
+                        tasks_in_range.append(task)
+                except:
+                    # 兼容旧格式
+                    if hasattr(task, 'time'):
+                        task_hour = int(task.time.split(':')[0])
+                        if start_hour <= task_hour < end_hour:
+                            tasks_in_range.append(task)
         
-        return sorted(tasks_for_hour, key=lambda x: x.time)
+        return sorted(tasks_in_range, key=lambda x: x.start_time)
+
     
     def clear_all_tasks(self):
         """清空所有任务"""

@@ -94,71 +94,109 @@ class WeekView:
             hour = int(time_slot.split(':')[0])
             
             time_label = ctk.CTkLabel(self.schedule_frame, text=time_slot,
-                                     font=ctk.CTkFont(size=10))
+                                    font=ctk.CTkFont(size=10))
             time_label.grid(row=row_idx, column=0, padx=1, pady=1, sticky="nsew")
             
             for day in range(7):
                 current_date = week_dates[day]
-                tasks_in_hour = self.task_controller.get_tasks_by_hour(current_date, hour)
+                # 检查整个小时内的任务
+                tasks_in_hour = self.task_controller.get_tasks_in_time_range(
+                    current_date, hour, hour + 1
+                )
                 
                 cell_frame = ctk.CTkFrame(self.schedule_frame, corner_radius=3)
                 cell_frame.grid(row=row_idx, column=day+1, padx=1, pady=1, sticky="nsew")
                 
                 if tasks_in_hour:
-                    task_text = tasks_in_hour[0].title[:12] + "..." if len(tasks_in_hour[0].title) > 12 else tasks_in_hour[0].title
-                    if len(tasks_in_hour) > 1:
-                        task_text += f"\n+{len(tasks_in_hour)-1}项"
-                    
-                    bg_color = COLORS.get(tasks_in_hour[0].category, "#2B2B2B")
-                    
-                    task_label = ctk.CTkLabel(cell_frame, text=task_text,
-                                            font=ctk.CTkFont(size=8),
-                                            fg_color=bg_color, corner_radius=3)
-                    task_label.pack(fill="both", expand=True, padx=1, pady=1)
-                    task_label.bind("<Button-1>", 
-                                  lambda e, d=current_date, h=hour: self.on_edit_slot(d, h))
+                    self._create_task_cell(cell_frame, tasks_in_hour, current_date, hour)
                 else:
                     self._create_empty_cell(cell_frame, current_date, hour, f"{row_idx}_{day+1}")
+
+    def _create_task_cell(self, cell_frame, tasks, date, hour):
+        """创建包含任务的单元格"""
+        main_task = tasks[0]
+        
+        # 计算任务在当前小时内的显示文本
+        display_text = main_task.title[:12] + "..." if len(main_task.title) > 12 else main_task.title
+        
+        # 如果任务跨越多个小时，显示时间信息
+        if main_task.end_time and main_task.start_time:
+            try:
+                start_hour = int(main_task.start_time.split(':')[0])
+                end_hour = int(main_task.end_time.split(':')[0])
+                end_minute = int(main_task.end_time.split(':')[1])
+                
+                if end_hour > start_hour or (end_hour == start_hour and end_minute > 0):
+                    if hour == start_hour:
+                        display_text += f"\n{main_task.start_time}-{main_task.end_time}"
+                    else:
+                        display_text += f"\n(续)"
+            except:
+                pass
+        
+        if len(tasks) > 1:
+            display_text += f"\n+{len(tasks)-1}项"
+        
+        bg_color = COLORS.get(main_task.category, "#2B2B2B")
+        
+        task_label = ctk.CTkLabel(cell_frame, text=display_text,
+                                font=ctk.CTkFont(size=8),
+                                fg_color=bg_color, corner_radius=3)
+        task_label.pack(fill="both", expand=True, padx=1, pady=1)
+        task_label.bind("<Button-1>", 
+                    lambda e, d=date, h=hour: self.on_edit_slot(d, h))
     
     def _create_empty_cell(self, cell_frame, date, hour, cell_key):
-        """创建空单元格"""
         base_label = ctk.CTkLabel(cell_frame, text="", fg_color="transparent")
         base_label.pack(fill="both", expand=True)
         
         add_button = ctk.CTkButton(cell_frame, text="+",
-                                 font=ctk.CTkFont(size=12, weight="bold"),
-                                 width=25, height=20, fg_color="#28a745",
-                                 corner_radius=3,
-                                 command=lambda: self.on_add_task(date, hour))
+                                font=ctk.CTkFont(size=12, weight="bold"),
+                                width=25, height=20, fg_color="#28a745",
+                                corner_radius=3,
+                                command=lambda: self.on_add_task(date, hour))
         
         self.hover_states[cell_key] = {
-            'button': add_button, 'base': base_label,
-            'visible': False, 'hover_timer': None
+            'button': add_button, 
+            'base': base_label,
+            'visible': False, 
+            'hover_timer': None,
+            'hide_timer': None  # 新增隐藏计时器
         }
         
         def on_enter(event):
             state = self.hover_states.get(cell_key)
-            if state and not state['visible']:
+            if state:
+                # 取消所有计时器
                 if state['hover_timer']:
                     self.parent.after_cancel(state['hover_timer'])
                     state['hover_timer'] = None
-                state['button'].place(relx=0.5, rely=0.5, anchor="center")
-                state['visible'] = True
+                if state['hide_timer']:
+                    self.parent.after_cancel(state['hide_timer'])
+                    state['hide_timer'] = None
+                
+                # 立即显示按钮
+                if not state['visible']:
+                    state['button'].place(relx=0.5, rely=0.5, anchor="center")
+                    state['visible'] = True
         
         def on_leave(event):
             state = self.hover_states.get(cell_key)
             if state and state['visible']:
-                def hide_button():
-                    if cell_key in self.hover_states:
-                        self.hover_states[cell_key]['button'].place_forget()
-                        self.hover_states[cell_key]['visible'] = False
-                        self.hover_states[cell_key]['hover_timer'] = None
-                state['hover_timer'] = self.parent.after(200, hide_button)
+                # 立即隐藏，无延迟
+                if cell_key in self.hover_states:
+                    self.hover_states[cell_key]['button'].place_forget()
+                    self.hover_states[cell_key]['visible'] = False
         
+        # 只绑定到base_label，简化事件处理
         base_label.bind("<Enter>", on_enter)
         base_label.bind("<Leave>", on_leave)
-        add_button.bind("<Enter>", lambda e: on_enter(e))
-        add_button.bind("<Leave>", lambda e: on_leave(e))
+        
+        # 为add_button也绑定进入事件，防止从base_label移动到button时隐藏
+        add_button.bind("<Enter>", on_enter)
+        # button的离开事件需要检查鼠标是否真的离开了整个cell区域
+        add_button.bind("<Leave>", on_leave)
+
     
     def prev_week(self):
         self.current_week -= datetime.timedelta(days=7)
